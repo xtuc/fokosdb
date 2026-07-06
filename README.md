@@ -11,9 +11,94 @@ Read the article introducing FokosDB and explaining the reasoning behind its arc
 >
 > **You have been warned!**
 
+## JS RPC API
+
+FokosDB exposes a `FokosDBService` **Worker entrypoint** that accepts JS RPC calls from other Workers via service bindings. This is useful when colocating compute with storage or avoiding HTTP overhead.
+
+### Setup
+
+Add a service binding in the calling worker's `wrangler.jsonc`:
+
+```json
+{
+  "services": [
+    {
+      "binding": "FOKOS_DB_SERVICE",
+      "service": "fokos-svc-alpha"
+    }
+  ]
+}
+```
+
+### Usage
+
+```ts
+const db = env.FOKOS_DB_SERVICE;
+
+// Single-item operations
+const put = await db.putItem(
+  "my-table",
+  "user:123",
+  "profile",
+  "...",
+);
+
+const get = await db.getItem(
+  "my-table",
+  "user:123",
+  "profile",
+);
+
+const del = await db.deleteItem(
+  "my-table",
+  "user:123",
+  "profile",
+);
+
+// Range query
+const query = await db.queryItems(
+  "my-table",
+  [{ hashKey: "user:123" }],
+  100,
+);
+
+// Transactions
+const txWrite = await db.transactWriteItems(
+  "my-table",
+  [
+    { hashKey: "a", sortKey: "b", operation: "put", data: "..." },
+    { hashKey: "c", sortKey: "d", operation: "delete" },
+  ],
+);
+
+const txRead = await db.transactGetItems(
+  "my-table",
+  [
+    { hashKey: "a", sortKey: "b" },
+    { hashKey: "c", sortKey: "d" },
+  ],
+);
+```
+
+### Methods
+
+| Method | Description |
+|--------|-------------|
+| `putItem(tableName, hashKey, sortKey, data, partitionOptions?)` | Single-item write. |
+| `getItem(tableName, hashKey, sortKey, partitionOptions?)` | Single-item read. |
+| `deleteItem(tableName, hashKey, sortKey, partitionOptions?)` | Single-item delete. |
+| `queryItems(tableName, queries, limit?, cursor?, maxPageBytes?, partitionOptions?)` | Range query across one or more hash keys. |
+| `transactWriteItems(tableName, operations, clientRequestToken?, partitionOptions?)` | Atomic multi-item write transaction. |
+| `transactGetItems(tableName, items, partitionOptions?)` | Consistent multi-item read transaction. |
+| `destroy(tableName, partitionOptions?)` | Destroy all partitions for a table. Irreversible. |
+
+Every method takes `tableName` as the first argument and optionally `partitionOptions` as the last argument to configure root trees, split thresholds, etc.
+
+---
+
 ## Project structure
 
-FokosDB is not yet extracted into a properly structured package and is now mixed into a test Worker that exposes any number of databases through a REST API.
+FokosDB is not yet extracted into a properly structured package and is now mixed into a test Worker that exposes any number of databases through a JS RPC API.
 
 This is intentional to allow quick iteration during initial development.
 Once there is a stable version ready, I will properly refactor the directory structure and publish an NPM library with only the actual FokosDB library.
@@ -73,13 +158,8 @@ npm test
 
 ### Test with Hurl
 
-```sh
-# terminal 1
-rm -rf ./wrangler && npm run dev
+_The HTTP API has been removed. Hurl tests are no longer applicable._
 
-# terminal 2
-npm run test:hurl
-```
 
 ## Contributing
 
